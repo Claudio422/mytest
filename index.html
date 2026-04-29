@@ -1,0 +1,249 @@
+<html lang="pt-PT">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>PrecificaFácil MEI - Pro</title>
+    
+    <!-- Meta tags PWA -->
+    <meta name="theme-color" content="#4f46e5">
+    <meta name="description" content="Calculadora profissional de lucro para MEI.">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <link rel="manifest" id="pwa-manifest">
+
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- React & Babel (Browser Version) -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.5/babel.min.js"></script>
+
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;600;900&display=swap');
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; -webkit-font-smoothing: antialiased; }
+        
+        /* Estilos de Impressão */
+        @media print {
+            .no-print { display: none !important; }
+            .print-only { display: block !important; }
+            body { background: white; padding: 0; }
+            .card-report { box-shadow: none !important; border: 1px solid #e2e8f0 !important; border-radius: 12px !important; }
+        }
+        .print-only { display: none; }
+        input[type=number]::-webkit-inner-spin-button { display: none; }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script>
+        // Gerador de Manifesto Inline
+        const manifest = {
+            "name": "PrecificaFácil MEI Pro",
+            "short_name": "PrecificaFácil",
+            "start_url": ".",
+            "display": "standalone",
+            "background_color": "#ffffff",
+            "theme_color": "#4f46e5",
+            "icons": [{
+                "src": "https://cdn-icons-png.flaticon.com/512/2652/2652218.png",
+                "sizes": "512x512",
+                "type": "image/png"
+            }]
+        };
+        const manifestBlob = new Blob([JSON.stringify(manifest)], {type: 'application/json'});
+        document.querySelector('#pwa-manifest').setAttribute('href', URL.createObjectURL(manifestBlob));
+
+        // Service Worker para Modo Offline
+        if ('serviceWorker' in navigator) {
+            const swCode = `
+                self.addEventListener('install', e => e.waitUntil(caches.open('v1').then(c => c.addAll(['/']))));
+                self.addEventListener('fetch', e => e.respondWith(caches.match(e.request).then(r => r || fetch(e.request))));
+            `;
+            const swBlob = new Blob([swCode], {type: 'text/javascript'});
+            navigator.serviceWorker.register(URL.createObjectURL(swBlob)).catch(() => {});
+        }
+    </script>
+
+    <script type="text/babel">
+        const { useState, useEffect } = React;
+
+        // Ícones em SVG (Substituindo Lucide para evitar erros no Spck)
+        const Icons = {
+            Plus: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 4v16m8-8H4"></path></svg>,
+            Trash: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>,
+            Download: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"></path></svg>,
+            TrendingUp: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"></path></svg>,
+            Settings: () => <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"></path><circle cx="12" cy="12" r="3"></circle></svg>
+        };
+
+        const App = () => {
+            const LOGO_URL = "logo.png"; 
+
+            const [costs, setCosts] = useState([
+                { id: 1, name: 'Matéria-prima / Insumos', value: 0 },
+                { id: 2, name: 'Embalagem', value: 0 }
+            ]);
+            const [markup, setMarkup] = useState(30);
+            const [hours, setHours] = useState(1);
+            const [hourValue, setHourValue] = useState(50);
+            const [result, setResult] = useState({ totalCost: 0, finalPrice: 0, profit: 0 });
+
+            useEffect(() => {
+                const totalMaterials = costs.reduce((acc, curr) => acc + parseFloat(curr.value || 0), 0);
+                const laborCost = hours * hourValue;
+                const totalCost = totalMaterials + laborCost;
+                
+                // Cálculo de Markup Divisor (Real)
+                const finalPrice = totalCost / (1 - (markup / 100));
+                const profit = finalPrice - totalCost;
+
+                setResult({ totalCost, finalPrice, profit });
+            }, [costs, markup, hours, hourValue]);
+
+            const addCost = () => setCosts([...costs, { id: Date.now(), name: '', value: 0 }]);
+            const updateCost = (id, field, val) => setCosts(costs.map(c => c.id === id ? { ...c, [field]: val } : c));
+            const removeCost = (id) => setCosts(costs.filter(c => c.id !== id));
+            const handlePrint = () => window.print();
+
+            return (
+                <div className="min-h-screen pb-24">
+                    {/* Header Estilizado */}
+                    <header className="bg-indigo-600 text-white p-6 rounded-b-[40px] shadow-lg mb-8 no-print">
+                        <div className="max-w-md mx-auto flex items-center gap-4">
+                            <div className="bg-white rounded-xl w-11 h-11 flex items-center justify-center text-indigo-600 font-black text-2xl shadow-inner">P</div>
+                            <div>
+                                <h1 className="text-xl font-black tracking-tighter uppercase leading-none">PrecificaFácil MEI</h1>
+                                <p className="text-[10px] text-indigo-100 font-bold opacity-80 mt-1 uppercase tracking-widest">Versão Pro 2024</p>
+                            </div>
+                        </div>
+                    </header>
+
+                    <main className="px-4 max-w-md mx-auto space-y-6">
+                        
+                        {/* Resultado Principal */}
+                        <section className="bg-white rounded-[32px] shadow-2xl p-8 border border-indigo-50 text-center -mt-16 relative overflow-hidden card-report">
+                            <div className="absolute top-0 right-0 w-32 h-32 bg-indigo-50/50 rounded-full -mr-16 -mt-16"></div>
+                            <span className="text-[10px] font-black text-slate-400 uppercase tracking-widest relative">Preço de Venda Sugerido</span>
+                            <div className="text-5xl font-black text-indigo-600 my-3 relative">
+                                R$ {result.finalPrice.toLocaleString('pt-PT', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}
+                            </div>
+                            <div className="grid grid-cols-2 gap-4 mt-6 pt-6 border-t border-slate-100 relative">
+                                <div className="text-left">
+                                    <span className="text-[9px] font-bold text-slate-400 uppercase">Custo Total</span>
+                                    <p className="font-bold text-red-500 text-lg">R$ {result.totalCost.toFixed(2)}</p>
+                                </div>
+                                <div className="text-right">
+                                    <span className="text-[9px] font-bold text-slate-400 uppercase">Lucro Real</span>
+                                    <p className="font-bold text-green-600 text-lg">R$ {result.profit.toFixed(2)}</p>
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Versão para Impressão */}
+                        <div className="print-only text-center py-10 border-b-2 border-dashed mb-8">
+                            <h1 className="text-2xl font-black uppercase text-indigo-600">Relatório de Precificação</h1>
+                            <div className="mt-8 text-6xl font-black">R$ {result.finalPrice.toFixed(2)}</div>
+                            <p className="text-slate-500 mt-2 font-bold uppercase tracking-widest">Valor de Venda Final</p>
+                        </div>
+
+                        {/* Insumos */}
+                        <section className="bg-white rounded-3xl shadow-sm p-6 border border-slate-100 no-print">
+                            <div className="flex justify-between items-center mb-6">
+                                <h2 className="font-black text-slate-800 text-xs uppercase tracking-widest">Insumos e Materiais</h2>
+                                <button onClick={addCost} className="bg-indigo-50 text-indigo-600 p-2 rounded-full shadow-sm"><Icons.Plus /></button>
+                            </div>
+                            <div className="space-y-3">
+                                {costs.map(c => (
+                                    <div key={c.id} className="flex gap-2">
+                                        <input 
+                                            type="text" value={c.name} 
+                                            onChange={(e) => updateCost(c.id, 'name', e.target.value)}
+                                            className="flex-1 bg-slate-50 border border-transparent focus:border-indigo-100 rounded-xl px-4 py-3 text-sm font-semibold outline-none transition-all" 
+                                            placeholder="Nome do Item"
+                                        />
+                                        <input 
+                                            type="number" value={c.value || ''} 
+                                            onChange={(e) => updateCost(c.id, 'value', e.target.value)}
+                                            className="w-24 bg-slate-50 border border-transparent focus:border-indigo-100 rounded-xl px-4 py-3 text-sm font-mono font-bold outline-none" 
+                                            placeholder="0.00"
+                                        />
+                                        {costs.length > 1 && (
+                                            <button onClick={() => removeCost(c.id)} className="text-slate-200 hover:text-red-400 px-1"><Icons.Trash /></button>
+                                        )}
+                                    </div>
+                                ))}
+                            </div>
+                        </section>
+
+                        {/* Mão de Obra */}
+                        <section className="bg-white rounded-3xl shadow-sm p-6 border border-slate-100 no-print">
+                            <h2 className="font-black text-slate-800 text-xs uppercase tracking-widest mb-6 flex items-center gap-2">
+                                <Icons.TrendingUp /> Valor de Produção
+                            </h2>
+                            <div className="grid grid-cols-2 gap-4">
+                                <div>
+                                    <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block tracking-tighter">Horas Gastas</label>
+                                    <input 
+                                        type="number" value={hours} 
+                                        onChange={(e) => setHours(parseFloat(e.target.value) || 0)}
+                                        className="w-full bg-slate-50 rounded-xl px-4 py-3 text-sm font-mono font-bold outline-none" 
+                                    />
+                                </div>
+                                <div>
+                                    <label className="text-[10px] font-bold text-slate-400 uppercase mb-2 block tracking-tighter">Custo da Sua Hora</label>
+                                    <input 
+                                        type="number" value={hourValue} 
+                                        onChange={(e) => setHourValue(parseFloat(e.target.value) || 0)}
+                                        className="w-full bg-slate-50 rounded-xl px-4 py-3 text-sm font-mono font-bold outline-none" 
+                                    />
+                                </div>
+                            </div>
+                        </section>
+
+                        {/* Margem */}
+                        <section className="bg-white rounded-3xl shadow-sm p-6 border border-slate-100 no-print">
+                            <div className="flex justify-between items-center mb-6">
+                                <h2 className="font-black text-slate-800 text-xs uppercase tracking-widest">Margem Desejada</h2>
+                                <span className="bg-indigo-600 text-white text-[10px] font-black px-3 py-1 rounded-full shadow-lg shadow-indigo-200">{markup}%</span>
+                            </div>
+                            <input 
+                                type="range" min="5" max="80" value={markup} 
+                                onChange={(e) => setMarkup(parseInt(e.target.value))}
+                                className="w-full accent-indigo-600 h-2 bg-slate-100 rounded-lg appearance-none cursor-pointer"
+                            />
+                        </section>
+
+                        <button 
+                            onClick={handlePrint}
+                            className="w-full bg-slate-900 text-white py-5 rounded-[24px] font-black text-xs flex items-center justify-center gap-3 shadow-xl uppercase tracking-[0.2em] no-print transition-all active:scale-95 hover:bg-black"
+                        >
+                            <Icons.Download /> Gerar Relatório PDF
+                        </button>
+                    </main>
+
+                    {/* Navbar Mobile */}
+                    <nav className="fixed bottom-0 w-full bg-white/90 backdrop-blur-md border-t border-slate-100 px-8 py-4 flex justify-between items-center no-print">
+                        <div className="flex flex-col items-center gap-1 text-indigo-600">
+                            <Icons.Plus />
+                            <span className="text-[9px] font-black uppercase tracking-tighter">Calculadora</span>
+                        </div>
+                        <div className="flex flex-col items-center gap-1 text-slate-300">
+                            <Icons.TrendingUp />
+                            <span className="text-[9px] font-black uppercase tracking-tighter">Vendas</span>
+                        </div>
+                        <div className="flex flex-col items-center gap-1 text-slate-300">
+                            <Icons.Settings />
+                            <span className="text-[9px] font-black uppercase tracking-tighter">Ajustes</span>
+                        </div>
+                    </nav>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
